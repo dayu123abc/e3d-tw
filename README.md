@@ -1,4 +1,4 @@
-# 🧊 简易3D (Simple 3D) 扩展
+# 🧊 易3D (e3D-tw) 扩展
 
 ![TurboWarp](https://img.shields.io/badge/TurboWarp-Compatible-blue?style=flat-square)
 ![Gandi](https://img.shields.io/badge/Gandi-Compatible-brightgreen?style=flat-square)
