@@ -1,12 +1,9 @@
 (function() {
     const EXT_ID = 'simple3d';
     const NEAR = 2;
-    const FRAME_RATE = 1000 / 60;
-    const FRAME_TOLERANCE = 2;
     const TWO_PI = Math.PI * 2;
-    const CAMERA_RADIUS = 20; // 摄像机的碰撞半径，防止穿墙太薄
+    const CAMERA_RADIUS = 80; // 加大摄像机碰撞半径，防止贴脸像穿模
 
-    // 光照相关参数
     const LX = -0.5, LY = -0.7, LZ = -0.5;
     const AMBIENT = 0.4;
     const DIFFUSE = 0.6;
@@ -35,8 +32,6 @@
                 fov: 500
             };
             this._rafId = null;
-            this._lastMoveTime = 0;
-            this._lastRotateTime = 0;
         }
 
         getInfo() {
@@ -50,7 +45,7 @@
                     { opcode: 'clearScene', blockType: Scratch.BlockType.COMMAND, text: '清除所有物体' },
                     { opcode: 'setBackground', blockType: Scratch.BlockType.COMMAND, text: '设置3D背景色 [COLOR]', arguments: { COLOR: { type: Scratch.ArgumentType.COLOR, defaultValue: '#101018' } } },
                     '---',
-                    { 
+                    {
                         opcode: 'addCube', blockType: Scratch.BlockType.COMMAND,
                         text: '添加立方体 边长 [SIZE] 位置 [X] [Y] [Z] 颜色 [COLOR] [FILLED] 线宽 [LINE]',
                         arguments: {
@@ -61,9 +56,9 @@
                             COLOR: { type: Scratch.ArgumentType.COLOR, defaultValue: '#ff8833' },
                             FILLED: { type: Scratch.ArgumentType.STRING, menu: 'fillMode', defaultValue: '实体' },
                             LINE: { type: Scratch.ArgumentType.NUMBER, defaultValue: 1 }
-                        } 
+                        }
                     },
-                    { 
+                    {
                         opcode: 'addSphere', blockType: Scratch.BlockType.COMMAND,
                         text: '添加球体 半径 [R] 位置 [X] [Y] [Z] 颜色 [COLOR] [FILLED] 线宽 [LINE]',
                         arguments: {
@@ -74,9 +69,9 @@
                             COLOR: { type: Scratch.ArgumentType.COLOR, defaultValue: '#33bbff' },
                             FILLED: { type: Scratch.ArgumentType.STRING, menu: 'fillMode', defaultValue: '实体' },
                             LINE: { type: Scratch.ArgumentType.NUMBER, defaultValue: 1 }
-                        } 
+                        }
                     },
-                    { 
+                    {
                         opcode: 'addCylinder', blockType: Scratch.BlockType.COMMAND,
                         text: '添加圆柱体 半径 [R] 高 [H] 位置 [X] [Y] [Z] 颜色 [COLOR] [FILLED] 线宽 [LINE]',
                         arguments: {
@@ -88,9 +83,9 @@
                             COLOR: { type: Scratch.ArgumentType.COLOR, defaultValue: '#ff3333' },
                             FILLED: { type: Scratch.ArgumentType.STRING, menu: 'fillMode', defaultValue: '实体' },
                             LINE: { type: Scratch.ArgumentType.NUMBER, defaultValue: 1 }
-                        } 
+                        }
                     },
-                    { 
+                    {
                         opcode: 'addCone', blockType: Scratch.BlockType.COMMAND,
                         text: '添加圆锥体 半径 [R] 高 [H] 位置 [X] [Y] [Z] 颜色 [COLOR] [FILLED] 线宽 [LINE]',
                         arguments: {
@@ -102,9 +97,9 @@
                             COLOR: { type: Scratch.ArgumentType.COLOR, defaultValue: '#33ff88' },
                             FILLED: { type: Scratch.ArgumentType.STRING, menu: 'fillMode', defaultValue: '实体' },
                             LINE: { type: Scratch.ArgumentType.NUMBER, defaultValue: 1 }
-                        } 
+                        }
                     },
-                    { 
+                    {
                         opcode: 'addPlane', blockType: Scratch.BlockType.COMMAND,
                         text: '添加平面 宽 [W] 深 [D] 位置 [X] [Y] [Z] 颜色 [COLOR] [FILLED] 线宽 [LINE]',
                         arguments: {
@@ -116,19 +111,17 @@
                             COLOR: { type: Scratch.ArgumentType.COLOR, defaultValue: '#666666' },
                             FILLED: { type: Scratch.ArgumentType.STRING, menu: 'fillMode', defaultValue: '实体' },
                             LINE: { type: Scratch.ArgumentType.NUMBER, defaultValue: 1 }
-                        } 
-                    },
-                    '---',
-                    { opcode: 'getObjectCount', blockType: Scratch.BlockType.REPORTER, text: '物体总数' },
-                    { 
-                        opcode: 'cameraTouching', blockType: Scratch.BlockType.BOOLEAN, 
-                        text: '摄像机碰到 [INDEX] ?',
-                        arguments: {
-                            INDEX: { type: Scratch.ArgumentType.STRING, defaultValue: '任意物体' }
                         }
                     },
                     '---',
-                    { 
+                    { opcode: 'getObjectCount', blockType: Scratch.BlockType.REPORTER, text: '物体总数' },
+                    {
+                        opcode: 'cameraTouching', blockType: Scratch.BlockType.BOOLEAN,
+                        text: '摄像机碰到 [INDEX] ?',
+                        arguments: { INDEX: { type: Scratch.ArgumentType.STRING, defaultValue: '任意物体' } }
+                    },
+                    '---',
+                    {
                         opcode: 'setCamera', blockType: Scratch.BlockType.COMMAND,
                         text: '设置相机 位置 [X] [Y] [Z] 旋转 [RX] [RY] [RZ] 度',
                         arguments: {
@@ -138,18 +131,18 @@
                             RX: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0 },
                             RY: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0 },
                             RZ: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0 }
-                        } 
+                        }
                     },
-                    { 
+                    {
                         opcode: 'rotateCamera', blockType: Scratch.BlockType.COMMAND,
                         text: '旋转相机 [RX] [RY] [RZ] 度',
                         arguments: {
                             RX: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0 },
                             RY: { type: Scratch.ArgumentType.NUMBER, defaultValue: 1 },
                             RZ: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0 }
-                        } 
+                        }
                     },
-                    { 
+                    {
                         opcode: 'moveCamera', blockType: Scratch.BlockType.COMMAND,
                         text: '相机 [MODE] 移动 X:[X] Y:[Y] Z:[Z] 速度 [SPEED]',
                         arguments: {
@@ -158,16 +151,16 @@
                             Y: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0 },
                             Z: { type: Scratch.ArgumentType.NUMBER, defaultValue: 10 },
                             SPEED: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0.5 }
-                        } 
+                        }
                     },
-                    { 
+                    {
                         opcode: 'lookAt', blockType: Scratch.BlockType.COMMAND,
                         text: '相机看向 X:[X] Y:[Y] Z:[Z]',
                         arguments: {
                             X: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0 },
                             Y: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0 },
                             Z: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0 }
-                        } 
+                        }
                     },
                     '---',
                     { opcode: 'startAutoRender', blockType: Scratch.BlockType.COMMAND, text: '开始自动渲染' },
@@ -364,7 +357,7 @@
                 return cp.x >= col.cx - col.hx - CAMERA_RADIUS && cp.x <= col.cx + col.hx + CAMERA_RADIUS &&
                        cp.y >= col.cy - col.hy - CAMERA_RADIUS && cp.y <= col.cy + col.hy + CAMERA_RADIUS &&
                        cp.z >= col.cz - col.hz - CAMERA_RADIUS && cp.z <= col.cz + col.hz + CAMERA_RADIUS;
-            } 
+            }
             else if (col.type === 'sphere') {
                 const dx = cp.x - col.cx, dy = cp.y - col.cy, dz = cp.z - col.cz;
                 return (dx*dx + dy*dy + dz*dz) <= (col.r + CAMERA_RADIUS) * (col.r + CAMERA_RADIUS);
@@ -409,20 +402,14 @@
             this.camera.rot.x = this._num(args.RX) * Math.PI / 180; this.camera.rot.y = this._num(args.RY) * Math.PI / 180; this.camera.rot.z = this._num(args.RZ) * Math.PI / 180;
         }
 
+        // 已移除节流，确保同帧内的“后退撤销”立即生效
         rotateCamera(args) {
-            const now = performance.now();
-            if (now - this._lastRotateTime < FRAME_RATE - FRAME_TOLERANCE) return;
-            this._lastRotateTime = now;
             this.camera.rot.x = this._normAngle(this.camera.rot.x + this._num(args.RX) * Math.PI / 180);
             this.camera.rot.y = this._normAngle(this.camera.rot.y + this._num(args.RY) * Math.PI / 180);
             this.camera.rot.z = this._normAngle(this.camera.rot.z + this._num(args.RZ) * Math.PI / 180);
         }
 
         moveCamera(args) {
-            const now = performance.now();
-            if (now - this._lastMoveTime < FRAME_RATE - FRAME_TOLERANCE) return;
-            this._lastMoveTime = now;
-
             const speed = this._num(args.SPEED);
             const dx = this._num(args.X) * speed;
             const dy = this._num(args.Y) * speed;
@@ -532,7 +519,7 @@
                     const nx = ay*bz - az*by;
                     const ny = az*bx - ax*bz;
                     const nz = ax*by - ay*bx;
-                    
+
                     if (nx*mx + ny*my + nz*mz >= 0) continue;
 
                     let brightness = 1;
