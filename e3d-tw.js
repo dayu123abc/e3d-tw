@@ -1,10 +1,13 @@
 (function() {
     const EXT_ID = 'simple3d';
     const NEAR = 2;
-    const FRAME_TOLERANCE = 2;
+    const FRAME_RATE = 1000 / 60;      // 目标 60FPS
+    const FRAME_TOLERANCE = 2;         // rAF 边界容差
+    const SAME_TICK_THRESHOLD = 5;     // 同帧同步调用阈值（如前进+碰撞后退）
     const TWO_PI = Math.PI * 2;
-    const CAMERA_RADIUS = 80;
+    const CAMERA_RADIUS = 60;          // 摄像机碰撞半径
 
+    // 光照参数
     const LX = -0.5, LY = -0.7, LZ = -0.5;
     const AMBIENT = 0.4;
     const DIFFUSE = 0.6;
@@ -27,7 +30,6 @@
             this.ctx = null;
             this.objects = [];
             this.bgColor = '#101018';
-            this.fps = 60; // 默认锁定 60 FPS
             this.camera = {
                 pos: { x: 0, y: 0, z: -1000 },
                 rot: { x: 0, y: 0, z: 0 },
@@ -36,7 +38,6 @@
             this._rafId = null;
             this._lastMoveTime = 0;
             this._lastRotateTime = 0;
-            this._lastRenderTime = 0;
         }
 
         getInfo() {
@@ -49,11 +50,6 @@
                     { opcode: 'createCanvas', blockType: Scratch.BlockType.COMMAND, text: '创建3D画布' },
                     { opcode: 'clearScene', blockType: Scratch.BlockType.COMMAND, text: '清除所有物体' },
                     { opcode: 'setBackground', blockType: Scratch.BlockType.COMMAND, text: '设置3D背景色 [COLOR]', arguments: { COLOR: { type: Scratch.ArgumentType.COLOR, defaultValue: '#101018' } } },
-                    {
-                        opcode: 'setFps', blockType: Scratch.BlockType.COMMAND,
-                        text: '设置帧率上限 [FPS] FPS',
-                        arguments: { FPS: { type: Scratch.ArgumentType.NUMBER, defaultValue: 60 } }
-                    },
                     '---',
                     {
                         opcode: 'addCube', blockType: Scratch.BlockType.COMMAND,
@@ -186,14 +182,12 @@
         _num(v) { const n = Number(v); return isNaN(n) ? 0 : n; }
         _normAngle(a) { return a - TWO_PI * Math.round(a / TWO_PI); }
 
-        setFps(args) {
-            const v = this._num(args.FPS);
-            if (v > 0) this.fps = Math.min(240, Math.max(1, v));
-        }
-
         createCanvas() {
             if (this.canvas && document.body.contains(this.canvas)) return;
             this.stopAutoRender();
+            this._lastMoveTime = 0;
+            this._lastRotateTime = 0;
+
             const canvas = document.createElement('canvas');
             canvas.width = 480; canvas.height = 360;
             canvas.style.pointerEvents = 'none';
@@ -417,24 +411,27 @@
             this.camera.rot.x = this._num(args.RX) * Math.PI / 180; this.camera.rot.y = this._num(args.RY) * Math.PI / 180; this.camera.rot.z = this._num(args.RZ) * Math.PI / 180;
         }
 
-        rotateCamera(args) {
+        _canStep(lastTimeKey) {
             const now = performance.now();
-            const interval = 1000 / Math.max(1, this.fps) - FRAME_TOLERANCE;
-            const isSameFrame = (now - this._lastRotateTime) < 2;
-            if (!isSameFrame && now - this._lastRotateTime < interval) return;
-            if (!isSameFrame) this._lastRotateTime = now;
+            const elapsed = now - this[lastTimeKey];
+            // 同一帧内的同步调用（如碰撞回退）：放行，但不刷新计时器
+            if (elapsed < SAME_TICK_THRESHOLD) return true;
+            // 跨帧但未达到 60FPS 间隔：拦截
+            if (elapsed < FRAME_RATE - FRAME_TOLERANCE) return false;
+            // 达到 60FPS 间隔：放行并刷新计时器
+            this[lastTimeKey] = now;
+            return true;
+        }
 
+        rotateCamera(args) {
+            if (!this._canStep('_lastRotateTime')) return;
             this.camera.rot.x = this._normAngle(this.camera.rot.x + this._num(args.RX) * Math.PI / 180);
             this.camera.rot.y = this._normAngle(this.camera.rot.y + this._num(args.RY) * Math.PI / 180);
             this.camera.rot.z = this._normAngle(this.camera.rot.z + this._num(args.RZ) * Math.PI / 180);
         }
 
         moveCamera(args) {
-            const now = performance.now();
-            const interval = 1000 / Math.max(1, this.fps) - FRAME_TOLERANCE;
-            const isSameFrame = (now - this._lastMoveTime) < 2; // 同帧内(<2ms)视为撞墙回退/补偿，放行
-            if (!isSameFrame && now - this._lastMoveTime < interval) return;
-            if (!isSameFrame) this._lastMoveTime = now;
+            if (!this._canStep('_lastMoveTime')) return;
 
             const speed = this._num(args.SPEED);
             const dx = this._num(args.X) * speed;
@@ -584,12 +581,10 @@
 
         startAutoRender() {
             if (this._rafId) cancelAnimationFrame(this._rafId);
-            this._lastRenderTime = 0;
-            const loop = () => {
-                const now = performance.now();
-                const interval = 1000 / Math.max(1, this.fps) - FRAME_TOLERANCE;
-                if (now - this._lastRenderTime >= interval) {
-                    this._lastRenderTime = now;
+            let lastRender = performance.now();
+            const loop = (now) => {
+                if (now - lastRender >= FRAME_RATE - FRAME_TOLERANCE) {
+                    lastRender = now;
                     this.render();
                 }
                 this._rafId = requestAnimationFrame(loop);
