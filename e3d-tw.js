@@ -107,7 +107,7 @@
                     },
                     {
                         opcode: 'addPlane', blockType: Scratch.BlockType.COMMAND,
-                        text: '添加平面 宽 [W] 深 [D] 位置 [X] [Y] [Z] 颜色 [COLOR] [FILLED] 线宽 [LINE]',
+                        text: '添加平面 宽 [W] 长 [D] 位置 [X] [Y] [Z] 颜色 [COLOR] [FILLED] 线宽 [LINE]',
                         arguments: {
                             W: { type: Scratch.ArgumentType.NUMBER, defaultValue: 1000 },
                             D: { type: Scratch.ArgumentType.NUMBER, defaultValue: 1000 },
