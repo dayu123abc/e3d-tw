@@ -1,4 +1,4 @@
-(function() { 
+(function() {
     const EXT_ID = 'simple3d';
     const NEAR = 2;
     const FRAME_RATE = 1000 / 60;
@@ -37,6 +37,8 @@
             this._rafId = null;
             this._lastMoveTime = 0;
             this._lastRotateTime = 0;
+            this._moveBurst = 0;
+            this._rotateBurst = 0;
         }
 
         getInfo() {
@@ -186,6 +188,8 @@
             this.stopAutoRender();
             this._lastMoveTime = 0;
             this._lastRotateTime = 0;
+            this._moveBurst = 0;
+            this._rotateBurst = 0;
 
             const canvas = document.createElement('canvas');
             canvas.width = 480; canvas.height = 360;
@@ -410,24 +414,30 @@
             this.camera.rot.x = this._num(args.RX) * Math.PI / 180; this.camera.rot.y = this._num(args.RY) * Math.PI / 180; this.camera.rot.z = this._num(args.RZ) * Math.PI / 180;
         }
 
-        _canStep(lastTimeKey) {
+        _canStep(lastTimeKey, burstKey) {
             const now = performance.now();
             const elapsed = now - this[lastTimeKey];
-            if (elapsed < SAME_TICK_THRESHOLD) return true;
-            if (elapsed < FRAME_RATE - FRAME_TOLERANCE) return false;
-            this[lastTimeKey] = now;
-            return true;
+            if (elapsed >= FRAME_RATE - FRAME_TOLERANCE) {
+                this[lastTimeKey] = now;
+                this[burstKey] = 0;
+                return true;
+            }
+            if (elapsed < SAME_TICK_THRESHOLD && this[burstKey] < 1) {
+                this[burstKey]++;
+                return true;
+            }
+            return false;
         }
 
         rotateCamera(args) {
-            if (!this._canStep('_lastRotateTime')) return;
+            if (!this._canStep('_lastRotateTime', '_rotateBurst')) return;
             this.camera.rot.x = this._normAngle(this.camera.rot.x + this._num(args.RX) * Math.PI / 180);
             this.camera.rot.y = this._normAngle(this.camera.rot.y + this._num(args.RY) * Math.PI / 180);
             this.camera.rot.z = this._normAngle(this.camera.rot.z + this._num(args.RZ) * Math.PI / 180);
         }
 
         moveCamera(args) {
-            if (!this._canStep('_lastMoveTime')) return;
+            if (!this._canStep('_lastMoveTime', '_moveBurst')) return;
 
             const speed = this._num(args.SPEED);
             const dx = this._num(args.X) * speed;
@@ -493,7 +503,6 @@
                 obj._camVerts = obj.vertices.map(v => this._worldToCamera(v[0], v[1], v[2], c));
             }
 
-            // 线框
             for (const obj of this.objects) {
                 if (obj.filled) continue;
                 const cvs = obj._camVerts;
@@ -517,7 +526,6 @@
                 ctx.stroke();
             }
 
-            // 实体面（含近平面裁剪）
             const faceList = [];
             for (const obj of this.objects) {
                 if (!obj.filled) continue;
@@ -543,7 +551,6 @@
 
                     if (nx*mx + ny*my + nz*mz >= 0) continue;
 
-                    // Sutherland-Hodgman 近平面裁剪
                     const clipped = [];
                     for (let k = 0; k < face.length; k++) {
                         const curr = cvs[face[k]];
