@@ -1,13 +1,12 @@
-(function() {
+(function() { 
     const EXT_ID = 'simple3d';
     const NEAR = 2;
-    const FRAME_RATE = 1000 / 60;      // 目标 60FPS
-    const FRAME_TOLERANCE = 2;         // rAF 边界容差
-    const SAME_TICK_THRESHOLD = 5;     // 同帧同步调用阈值（如前进+碰撞后退）
+    const FRAME_RATE = 1000 / 60;
+    const FRAME_TOLERANCE = 2;
+    const SAME_TICK_THRESHOLD = 5;
     const TWO_PI = Math.PI * 2;
-    const CAMERA_RADIUS = 60;          // 摄像机碰撞半径
+    const CAMERA_RADIUS = 60;
 
-    // 光照参数
     const LX = -0.5, LY = -0.7, LZ = -0.5;
     const AMBIENT = 0.4;
     const DIFFUSE = 0.6;
@@ -57,7 +56,7 @@
                         arguments: {
                             SIZE: { type: Scratch.ArgumentType.NUMBER, defaultValue: 200 },
                             X: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0 },
-                            Y: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0 },
+                            Y: { type: Scratch.ArgumentType.NUMBER, defaultValue: -100 },
                             Z: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0 },
                             COLOR: { type: Scratch.ArgumentType.COLOR, defaultValue: '#ff8833' },
                             FILLED: { type: Scratch.ArgumentType.STRING, menu: 'fillMode', defaultValue: '实体' },
@@ -109,8 +108,8 @@
                         opcode: 'addPlane', blockType: Scratch.BlockType.COMMAND,
                         text: '添加平面 宽 [W] 长 [D] 位置 [X] [Y] [Z] 颜色 [COLOR] [FILLED] 线宽 [LINE]',
                         arguments: {
-                            W: { type: Scratch.ArgumentType.NUMBER, defaultValue: 1000 },
-                            D: { type: Scratch.ArgumentType.NUMBER, defaultValue: 1000 },
+                            W: { type: Scratch.ArgumentType.NUMBER, defaultValue: 5000 },
+                            D: { type: Scratch.ArgumentType.NUMBER, defaultValue: 5000 },
                             X: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0 },
                             Y: { type: Scratch.ArgumentType.NUMBER, defaultValue: -200 },
                             Z: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0 },
@@ -414,11 +413,8 @@
         _canStep(lastTimeKey) {
             const now = performance.now();
             const elapsed = now - this[lastTimeKey];
-            // 同一帧内的同步调用（如碰撞回退）：放行，但不刷新计时器
             if (elapsed < SAME_TICK_THRESHOLD) return true;
-            // 跨帧但未达到 60FPS 间隔：拦截
             if (elapsed < FRAME_RATE - FRAME_TOLERANCE) return false;
-            // 达到 60FPS 间隔：放行并刷新计时器
             this[lastTimeKey] = now;
             return true;
         }
@@ -497,6 +493,7 @@
                 obj._camVerts = obj.vertices.map(v => this._worldToCamera(v[0], v[1], v[2], c));
             }
 
+            // 线框
             for (const obj of this.objects) {
                 if (obj.filled) continue;
                 const cvs = obj._camVerts;
@@ -520,19 +517,20 @@
                 ctx.stroke();
             }
 
+            // 实体面（含近平面裁剪）
             const faceList = [];
             for (const obj of this.objects) {
                 if (!obj.filled) continue;
                 const cvs = obj._camVerts;
                 for (const face of obj.faces) {
-                    let hasBehind = false;
+                    let allBehind = true;
                     let mx = 0, my = 0, mz = 0;
                     for (let k = 0; k < face.length; k++) {
                         const v = cvs[face[k]];
-                        if (v.z < NEAR) { hasBehind = true; break; }
+                        if (v.z >= NEAR) allBehind = false;
                         mx += v.x; my += v.y; mz += v.z;
                     }
-                    if (hasBehind) continue;
+                    if (allBehind) continue;
                     const n = face.length;
                     mx /= n; my /= n; mz /= n;
 
@@ -545,6 +543,25 @@
 
                     if (nx*mx + ny*my + nz*mz >= 0) continue;
 
+                    // Sutherland-Hodgman 近平面裁剪
+                    const clipped = [];
+                    for (let k = 0; k < face.length; k++) {
+                        const curr = cvs[face[k]];
+                        const next = cvs[face[(k + 1) % face.length]];
+                        const currIn = curr.z >= NEAR;
+                        const nextIn = next.z >= NEAR;
+                        if (currIn) clipped.push(curr);
+                        if (currIn !== nextIn) {
+                            const t = (NEAR - curr.z) / (next.z - curr.z);
+                            clipped.push({
+                                x: curr.x + t * (next.x - curr.x),
+                                y: curr.y + t * (next.y - curr.y),
+                                z: NEAR
+                            });
+                        }
+                    }
+                    if (clipped.length < 3) continue;
+
                     let brightness = 1;
                     const len = Math.sqrt(nx*nx + ny*ny + nz*nz);
                     if (len > 1e-9) {
@@ -554,10 +571,11 @@
                         if (brightness < 0.1) brightness = 0.1;
                     }
 
-                    const verts = new Array(n);
-                    for (let k = 0; k < n; k++) verts[k] = cvs[face[k]];
+                    let avgZ = 0;
+                    for (const v of clipped) avgZ += v.z;
+                    avgZ /= clipped.length;
 
-                    faceList.push({ verts, avgZ: mz, color: obj.color, brightness, lineWidth: obj.lineWidth });
+                    faceList.push({ verts: clipped, avgZ, color: obj.color, brightness, lineWidth: obj.lineWidth });
                 }
             }
             faceList.sort((a, b) => b.avgZ - a.avgZ);
