@@ -44,7 +44,7 @@
                         R: n(120), H: n(300), X: n(0), Y: n(0), Z: n(0), COLOR: c('#33ff88'), FILLED: s('fillMode', '实体'), LINE: n(1)
                     }),
                     cmd('addPlane', '添加平面 宽 [W] 长 [D] 位置 [X] [Y] [Z] 颜色 [COLOR] [FILLED] 线宽 [LINE]', {
-                        W: n(5000), D: n(5000), X: n(0), Y: n(-200), Z: n(0), COLOR: c('#666666'), FILLED: s('fillMode', '实体'), LINE: n(1)
+                        W: n(20000), D: n(20000), X: n(0), Y: n(-200), Z: n(0), COLOR: c('#666666'), FILLED: s('fillMode', '实体'), LINE: n(1)
                     }),
                     '---',
                     { opcode: 'getObjectCount', blockType: B.REPORTER, text: '物体总数' },
@@ -239,15 +239,29 @@
 
         moveCamera(a) {
             if (!this._step('_lm', '_mb')) return;
-            const sp = this._n(a.SPEED), dx = this._n(a.X) * sp, dy = this._n(a.Y) * sp, dz = this._n(a.Z) * sp, p = this.camera.pos;
+
+            const speed = this._n(a.SPEED);
+            const dx = this._n(a.X) * speed;
+            const dy = this._n(a.Y) * speed;
+            const dz = this._n(a.Z) * speed;
+            const p = this.camera.pos;
+
             if (a.MODE === '相对坐标') {
                 const yaw = this.camera.rot.y, pitch = this.camera.rot.x;
-                const cp = Math.cos(pitch), spt = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw);
-                p.x += dx * cy + dy * sp * sy + dz * sy * cp;
-                p.y += dy * cp - dz * sp;
-                p.z += -dx * sy + dy * sp * cy + dz * cy * cp;
+                const cp = Math.cos(pitch), sinP = Math.sin(pitch);
+                const cy = Math.cos(yaw), sy = Math.sin(yaw);
+
+                const fx = sy * cp, fy = -sinP, fz = cy * cp;
+                const rx = cy, rz = -sy;
+                const ux = sinP * sy, uy = cp, uz = sinP * cy;
+
+                p.x += dx * rx + dy * ux + dz * fx;
+                p.y += dy * uy + dz * fy;
+                p.z += dx * rz + dy * uz + dz * fz;
             } else {
-                p.x += dx; p.y += dy; p.z += dz;
+                p.x += dx;
+                p.y += dy;
+                p.z += dz;
             }
         }
 
